@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { writeFakeCli } from './fake-cli.mjs';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'jot-gm-'));
 const DATA = path.join(TMP, 'data');
@@ -18,7 +19,7 @@ for (const d of [DATA, EMPTY, BIN, path.join(GHOME, '.gemini')]) fs.mkdirSync(d,
 
 // 假的 gemini：记下参数、收到的问题、系统提示、规则文件、工作文件夹里的设置；按问题里的暗号回 stream-json。
 // 还学真 gemini 把这次对话存进 $GEMINI_CLI_HOME/.gemini/tmp/<项目>/chats/，好看跑完删没删
-fs.writeFileSync(path.join(BIN, 'gemini'), `#!${process.execPath}
+const fakeBin = writeFakeCli(BIN, 'gemini', `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
 const args = process.argv.slice(2);
@@ -65,7 +66,7 @@ process.stdin.on('end', () => {
   out({ type: 'message', role: 'assistant', content: text.slice(5), delta: true });
   out({ type: 'result', status: 'success', stats: { input_tokens: 21, output_tokens: 4 } });
 });
-`, { mode: 0o755 });
+`);
 
 Object.assign(process.env, {
   JOT_DATA: DATA, JOT_AICODING: EMPTY, JOT_BUTLER: EMPTY, JOT_CODEX_HOME: EMPTY, JOT_CLAUDE_DIR: EMPTY,
@@ -91,7 +92,7 @@ test('选 Gemini CLI：有自己的默认模型和模型列表，能找到 PATH 
   assert.equal(config().organize.model, 'flash-lite');
   assert.equal(config().chat.model, 'flash');
   assert.equal(config().chat.effort, 'default');
-  assert.equal(publicConfig().ai.bins.gemini, path.join(BIN, 'gemini'));
+  assert.equal(publicConfig().ai.bins.gemini, fakeBin);
   const list = models.availableModels();
   assert.deepEqual(list.models.map((m) => m.id), ['flash-lite', 'flash', 'pro']);
   const s = models.setModel('chat', { model: 'pro' });

@@ -8,6 +8,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { writeFakeCli } from './fake-cli.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -20,7 +21,7 @@ for (const d of [DATA, EMPTY, BIN]) fs.mkdirSync(d, { recursive: true });
 const KEY = 'sk-test-0123456789abcdefWXYZ';
 
 // 假的 claude：记下参数和收到的第一行，按参数和提问回 stream-json
-fs.writeFileSync(path.join(BIN, 'claude'), `#!${process.execPath}
+const fakeBin = writeFakeCli(BIN, 'claude', `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 let buf = '';
@@ -51,7 +52,7 @@ process.stdin.on('data', (c) => {
   out({ type: 'result', subtype: 'success', is_error: false, result: schema ? '' : '好', usage: { input_tokens: 11, output_tokens: 2 } });
 });
 process.stdin.on('end', () => process.exit(0));
-`, { mode: 0o755 });
+`);
 
 // 假的兼容 OpenAI 接口：按排队的回答一个个回，收到的请求都记下来
 const seen = [];
@@ -76,7 +77,7 @@ delete process.env.JOT_OPENAI_API_KEY;
 const CONFIG = path.join(DATA, 'config.json');
 fs.writeFileSync(CONFIG, JSON.stringify({ projects: ['blue'], organize: { enabled: false }, ai: { provider: 'openai', openai: { baseUrl: API, apiKey: KEY, model: 'fake-model' } } }), { mode: 0o600 });
 
-const { config, publicConfig, updateUserConfig } = await import('../src/config.mjs');
+const { config, findBin, publicConfig, updateUserConfig } = await import('../src/config.mjs');
 const ai = await import('../src/ai.mjs');
 const useProvider = (p) => updateUserConfig((u) => {
   u.ai.provider = p;
@@ -108,7 +109,7 @@ test('给页面看的设置不带密钥，只说有没有和最后 4 位', () =>
   assert.equal(p.ai.openai.hasKey, true);
   assert.equal(p.ai.openai.keyTail, 'WXYZ');
   assert.ok(!JSON.stringify(p).includes(KEY.slice(0, 12)));
-  assert.equal(p.ai.bins.claude, path.join(BIN, 'claude'), '找得到 PATH 上的 claude');
+  assert.equal(p.ai.bins.claude, fakeBin, '找得到 PATH 上的 claude');
 });
 
 test('不接 AI：整理、对话都给一句能看懂的话，不去调任何东西', async () => {
@@ -187,6 +188,19 @@ test('Claude Code：对话按设置接上联网和本地查询；想用别的工
   await assert.rejects(ai.runText({ prompt: 'USE_BASH', instructions: 'x', web: 'disabled' }), (e) => e.blocked && /Bash/.test(e.message));
   await assert.rejects(ai.runText({ prompt: 'LEAK_SEARCH', instructions: 'x', web: 'cached' }), (e) => e.blocked);
   useProvider('openai');
+});
+
+test('Codex：提示词里的换行、引号和命令行特殊字符原样传给 CLI', async () => {
+  const fakeCodex = writeFakeCli(BIN, 'codex', `#!${process.execPath}
+const args = process.argv.slice(2);
+require('node:fs').writeFileSync(args[args.indexOf('-o') + 1], args.at(-1));
+console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } }));
+`);
+  assert.equal(findBin('codex'), fakeCodex);
+  const { runCodexText } = await import('../src/codex.mjs');
+  const prompt = '你好 "a b" & | < > ^ %PATH% !\n第二行';
+  const result = await runCodexText({ prompt, instructions: '原样返回', timeoutMs: 10000 });
+  assert.equal(result.text, prompt);
 });
 
 test('服务：设置页读写，key 只进不出，地址不对给 400', async (t) => {

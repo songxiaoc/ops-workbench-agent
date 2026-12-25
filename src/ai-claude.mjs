@@ -2,12 +2,12 @@
 // 和 codex.mjs 同一套规矩：不进会话历史（--no-session-persistence），不读用户的设置、CLAUDE.md、MCP（--setting-sources ""、
 // --strict-mcp-config），在临时空目录里跑；内置工具全关（--tools ""），对话按设置只放开联网搜索、打开网页和本地只读查询（jot MCP）。
 // 模型想用别的工具，或者联网请求里出现像密钥的东西，立刻结束这一问。
-import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findBin, ROOT } from './config.mjs';
+import { spawnCli } from './ai-cli.mjs';
+import { ROOT } from './config.mjs';
 import { childEnv, INSTRUCTIONS, lookupEnv, recordUsage, webTripwire } from './codex.mjs';
 import { redact } from './redact.mjs';
 
@@ -41,8 +41,7 @@ function asCodexItem(use) {
 function execClaude(args, { cwd, input, timeoutMs, signal, onToolUse }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Object.assign(new Error('已停止'), { stopped: true }));
-    const bin = findBin('claude') || 'claude';
-    const child = spawn(bin, args, { env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'], cwd });
+    const child = spawnCli('claude', args, { env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'], cwd });
     let result = null;
     let structured = null;
     let lastText = '';
