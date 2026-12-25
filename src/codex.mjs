@@ -2,11 +2,12 @@
 // --ephemeral 不写入 Codex 历史；--ignore-user-config 不加载 MCP 和用户配置；
 // 替换系统提示并关掉 shell 工具（看代码用只读的 lookup 工具，能脱敏、挡掉 .env），单次从约 1.8 万 token 降到约 1 万。
 // 整理不联网；对话默认能联网搜索、打开网页（web_search="live"）。
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnCli } from './ai-cli.mjs';
 import { AICODING, DATA, dirs, localDate, ROOT } from './config.mjs';
 import { bingFile } from './bing.mjs';
 import { ga4Source, plausibleSource, siteStatsSource } from './connect-files.mjs';
@@ -78,7 +79,7 @@ function execCodex(args, { timeoutMs, signal, onItem }) {
   // onItem 返回一句话时立刻结束 codex，用这句话报错（联网请求里出现密钥时用）
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Object.assign(new Error('已停止'), { stopped: true }));
-    const child = spawn('codex', args, { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawnCli('codex', args, { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
     let last;
     let message = '';
     let failure;

@@ -7,12 +7,12 @@
 // - 模型想用别的工具，或者联网请求里出现像密钥的东西，立刻结束这一问
 // - Gemini 会把每次对话存在 ~/.gemini/tmp 下；跑完把这一次的删掉，记录的内容不留在那里
 // 看不了图：Gemini 命令行只能通过读文件的工具收图片，这里不开放，附图时在问题后面说一声。
-import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findBin, ROOT } from './config.mjs';
+import { spawnCli } from './ai-cli.mjs';
+import { ROOT } from './config.mjs';
 import { childEnv, INSTRUCTIONS, lookupEnv, recordUsage, webTripwire } from './codex.mjs';
 import { parseJsonReply } from './ai-openai.mjs';
 import { redact } from './redact.mjs';
@@ -128,8 +128,7 @@ function friendly(stderr, code) {
 function execGemini(args, { stdin, env, timeoutMs, signal, onToolUse, work }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Object.assign(new Error('已停止'), { stopped: true }));
-    const bin = findBin('gemini') || 'gemini';
-    const child = spawn(bin, args, { env, stdio: ['pipe', 'pipe', 'pipe'], cwd: work });
+    const child = spawnCli('gemini', args, { env, stdio: ['pipe', 'pipe', 'pipe'], cwd: work });
     let result = null;
     let sessionId = '';
     let text = '';
